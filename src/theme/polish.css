@@ -70,3 +70,95 @@
     opacity: 0;
   }
 }
+
+/* Timed games: the clock in each player bar and the clock picker on the home screen. */
+.player-clock {
+  flex: none;
+  min-width: 4.4em;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text-mute);
+  background: rgba(0, 0, 0, 0.28);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+  transition: color 160ms, border-color 160ms, background 160ms;
+}
+
+.player-clock.running {
+  border-color: var(--line-strong);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.player-clock.low {
+  color: #ff8a8a;
+}
+
+.player-clock.running.low {
+  border-color: rgba(255, 110, 110, 0.7);
+  background: rgba(200, 40, 50, 0.3);
+  animation: clock-low 1s ease-in-out infinite;
+}
+
+@keyframes clock-low {
+  50% {
+    background: rgba(200, 40, 50, 0.12);
+  }
+}
+
+.clock-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.clock-pick-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  color: var(--text-mute);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clock-pick button {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text-soft, var(--text));
+  background: var(--glass, rgba(255, 255, 255, 0.06));
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.clock-pick button[aria-checked="true"] {
+  border-color: var(--accent-bright, currentColor);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 720px) {
+  .player-clock {
+    min-width: 3.8em;
+    padding: 3px 7px;
+    font-size: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-clock.running.low {
+    animation: none;
+  }
+}

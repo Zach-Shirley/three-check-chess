@@ -8,6 +8,7 @@ import { BotLevelPicker } from "../ui/BotLevelPicker";
 import { ColorPicker, type ColorChoice } from "../ui/ColorPicker";
 import { RulesDialog, SoundToggle } from "../ui/GameChrome";
 import { Modal } from "../ui/Modal";
+import { TimeControlPicker } from "../ui/clock";
 
 type HomePageProps = {
   onStartLocal: () => void;
@@ -74,6 +75,8 @@ export function HomePage({ onStartLocal, onStartBot, onContinue }: HomePageProps
             <ChevronRight className="menu-arrow" aria-hidden="true" size={20} />
           </button>
         </div>
+
+        <TimeControlPicker />
 
         <button className="rules-link" type="button" onClick={() => setDialog("rules")}>
           <BookOpen aria-hidden="true" size={18} />

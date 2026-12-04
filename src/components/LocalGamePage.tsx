@@ -3,7 +3,7 @@ import { BookOpen, EyeOff, Flag, Home, Redo2, RotateCcw, Undo2 } from "lucide-re
 import { engine, opponentOf, playerName, getPieceAt, type GameState, type Move, type Player, type Square } from "../game";
 import { BOT_LEVELS, type BotLevel } from "../bot";
 import { requestBotMove } from "../botClient";
-import { clearSavedGame, saveGame } from "../savedGame";
+import { clearSavedGame, loadSavedGame, saveGame } from "../savedGame";
 import { playSound, soundForEntry } from "../sound";
 import { Board, groupMovesByPiece, moveAnimation, movesTo } from "../ui/Board";
 import { MoveList, PlayerBar, RulesDialog, SoundToggle, TurnStatus } from "../ui/GameChrome";
@@ -12,6 +12,7 @@ import { Modal } from "../ui/Modal";
 import type { PieceAnimation } from "../ui/PieceToken";
 import { PromotionPicker } from "../ui/PromotionPicker";
 import { redoCount, rewindTarget, undoTarget } from "../ui/timeline";
+import { ClockFace, freshClock, preferredTimeControl, timeControl, useChessClock } from "../ui/clock";
 import { VARIANT_UI } from "../variant/ui";
 
 type GameDialog = "new-game" | "rules" | "resign" | null;
@@ -57,6 +58,8 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   const [rejected, setRejected] = useState<string | null>(null);
 
   const state = history[history.length - 1];
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const playing = state.status.phase === "playing";
   const botPlayer = bot?.player ?? null;
   const humanPlayer = botPlayer ? opponentOf(botPlayer) : null;
@@ -77,6 +80,28 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   const selectedMoves = selectedPieceId ? movesByPiece.get(selectedPieceId) ?? [] : [];
   const phase = state.status.phase;
   const winner = state.status.phase === "won" ? state.status.winner : null;
+  const timedOut = state.status.phase === "won" && state.status.reason === "timeout";
+
+  // Timed games: the clock of the side to move runs from the first move, paused while a dialog,
+  // the promotion picker or the hand-over screen is up.
+  const [clock, setClock] = useChessClock({
+    initial: useMemo(() => (resume ? loadSavedGame()?.clock ?? null : freshClock(preferredTimeControl())), []),
+    state,
+    historyLength: history.length,
+    running: playing && state.moveLog.length > 0 && dialog === null && promotion === null && coverFor === null,
+    onFlag: (loser) => {
+      setHistory((current) => {
+        const last = current[current.length - 1];
+        if (last.status.phase !== "playing") return current;
+        const won = opponentOf(loser);
+        return [...current, { ...last, status: { phase: "won", winner: won, reason: "timeout", message: `${playerName(loser)} ran out of time` } }];
+      });
+      setFuture([]);
+      clearTransient();
+    }
+  });
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
 
   useEffect(() => {
     if (selectedPieceId && !movesByPiece.has(selectedPieceId)) setSelectedPieceId(null);
@@ -84,9 +109,21 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
 
   // Keep the game across reloads (and offline app restarts).
   useEffect(() => {
-    if (playing && history.length > 1) saveGame({ history, bot: bot ?? null });
+    if (playing && history.length > 1) saveGame({ history, bot: bot ?? null, clock: clockRef.current });
     else clearSavedGame();
   }, [history, playing, bot]);
+
+  // A timed game keeps its clocks when the page is closed between moves.
+  useEffect(() => {
+    const keep = () => {
+      const last = historyRef.current;
+      if (clockRef.current && last.length > 1 && last[last.length - 1].status.phase === "playing") {
+        saveGame({ history: last, bot: bot ?? null, clock: clockRef.current });
+      }
+    };
+    window.addEventListener("pagehide", keep);
+    return () => window.removeEventListener("pagehide", keep);
+  }, [bot]);
 
   useEffect(() => {
     if (!bot || !isBotTurn) return;
@@ -199,6 +236,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
     const fresh = engine.createInitialState();
     setHistory([fresh]);
     setFuture([]);
+    setClock(freshClock(timeControl(clock?.control)));
     playSound("start");
     setSelectedPieceId(null);
     setPieceAnimation(null);
@@ -224,9 +262,10 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   // Undo is off in hidden-information pass-and-play: it would show the other player's moves.
   const canUndo =
     !(hidden && !bot) &&
+    !timedOut &&
     (humanPlayer ? history.some((entry, index) => index < history.length - 1 && entry.currentPlayer === humanPlayer) : history.length > 1);
-  const canRedo = !(hidden && !bot) && !isBotTurn && future.length > 0;
-  const canRewind = !(hidden && !bot) && !isBotTurn && coverFor === null;
+  const canRedo = !(hidden && !bot) && !isBotTurn && !timedOut && future.length > 0;
+  const canRewind = !(hidden && !bot) && !isBotTurn && !timedOut && coverFor === null;
   const variantPanel = VARIANT_UI.panel?.(state, view, viewer);
 
   // Keyboard: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, ? opens the rules.
@@ -271,6 +310,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
             view={view}
             active={playing && state.currentPlayer === topPlayer}
             isBot={Boolean(bot)}
+            clock={clock ? <ClockFace ms={clock.remaining[topPlayer]} active={playing && state.currentPlayer === topPlayer} /> : undefined}
           />
 
           <div className="board-stage">
@@ -306,6 +346,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
             tag={bot ? `You · ${playerName(perspective)}` : "Player"}
             view={view}
             active={playing && state.currentPlayer === perspective}
+            clock={clock ? <ClockFace ms={clock.remaining[perspective]} active={playing && state.currentPlayer === perspective} /> : undefined}
           />
         </div>
 
@@ -315,7 +356,10 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
               <Home aria-hidden="true" size={19} />
             </button>
             <div>
-              <p className="section-kicker">{bot ? "Vs bot" : "Pass & play"}</p>
+              <p className="section-kicker">
+                {bot ? "Vs bot" : "Pass & play"}
+                {clock ? ` · ${timeControl(clock.control).label}` : ""}
+              </p>
               <strong>{botName ?? engine.variant.name}</strong>
             </div>
             <SoundToggle />

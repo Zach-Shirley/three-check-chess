@@ -14,7 +14,8 @@ export function PlayerBar({
   view,
   active,
   isBot = false,
-  offline = false
+  offline = false,
+  clock
 }: {
   player: Player;
   name: string;
@@ -24,6 +25,8 @@ export function PlayerBar({
   active: boolean;
   isBot?: boolean;
   offline?: boolean;
+  // A timed game's clock face.
+  clock?: ReactNode;
 }) {
   return (
     <div className={`player-bar ${player} ${active ? "active" : ""} ${offline ? "disconnected" : ""}`}>
@@ -40,6 +43,7 @@ export function PlayerBar({
         <span>{tag}</span>
       </div>
       <MaterialStrip view={view} player={player} />
+      {clock}
       <div className="player-turn-state">
         <span className="turn-pip" aria-hidden="true" />
         {offline ? "Offline" : active ? "To move" : "Waiting"}
