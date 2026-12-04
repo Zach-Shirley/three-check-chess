@@ -1,0 +1,25 @@
+{
+  "name": "Three-Check Chess",
+  "short_name": "Three-Check",
+  "description": "Three-Check chess: win by checkmate or by putting the enemy king in check three times. Play a bot or a friend. Works offline.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0607",
+  "theme_color": "#0a0607",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

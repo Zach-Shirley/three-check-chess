@@ -1,0 +1,87 @@
+# Three-Check Chess
+
+Chess with a second way to win: put the enemy king in check three times. Checkmate still wins, but every check counts, so king safety matters from move one.
+
+**Live:** https://three-check-chess.vercel.app
+
+**Status:** Playable v1.0 (2026-12-03): full rules, a check counter, a bot at three strengths that hunts and avoids checks, pass-and-play and offline install.
+
+![White has given two checks (2/3) and threatens the third with Bc4-f7+](docs/screenshots/two-checks.jpg)
+
+## How to play
+
+1. **Normal chess, plus a check counter.** Every move that puts the enemy king in check scores one check for you.
+2. **The third check wins immediately,** even if the king could escape it.
+3. **A double check counts once,** and checks never reset.
+4. **Checkmate also wins.** Stalemate, threefold repetition (with the same check score) and the fifty-move rule are draws. Insufficient material only draws with bare kings, because any other piece can still give checks.
+
+The side panel shows each player's checks as three pips, and each king wears a badge with the checks it has taken.
+
+## What it is
+
+- **Full chess rules** (castling, en passant, promotion, check, checkmate) plus the three-check win.
+- **A bot that knows the score.** Each check given is worth about a minor piece, then a rook. With two checks and a checking move available it sees an immediate win, even at the edge of its search.
+- **Play modes:** vs bot (Easy, Medium, Hard) as either colour, or pass-and-play. Undo, resign, a move list with `+` marks, material counts.
+- **Installable and offline** (web app manifest and service worker). It works at a domain root or under any sub-path (`/play/three-check-chess/` in the Foundry Arcade). The game in progress is saved.
+
+## Run it locally
+
+```powershell
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm test           # rules, perft, bot and Three-Check tests
+npm run build      # type-check and build to dist/ (with the offline service worker)
+```
+
+Build for a sub-path: `npx vite build --base=/play/three-check-chess/`.
+
+## How it works
+
+Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-starter). All the rules live in `src/variant/three-check.ts`:
+
+- **`extra`** keeps the check count for each player.
+- **`applyMove`** adds one when a move leaves the enemy king in check.
+- **`positionKeyExtra`** puts the score into the repetition key.
+- **`outcome`** adds the third-check win and narrows insufficient material to bare kings.
+- **`evaluate`** values each check given and recognises a forced third check.
+
+`src/variant/ui.tsx` draws the pips and the king badges.
+
+## Verification
+
+- **Automated (`npm test`, 119 tests):**
+  - Three-Check (`tests/three-check.test.ts`, 15 tests):
+    - **Counting:** the score starts at zero, only checking moves count (`Bxf7+`), a discovered check scores, a double check counts once, and the score is part of the repetition key.
+    - **Wins:** the third check wins for either colour even when it could be escaped, two checks don't win, and checkmate still wins.
+    - **Draws:** bare kings draw. King and bishop against king plays on. Stalemate and the fifty-move rule are draws.
+    - **Bot:** it gives the winning third check, stops a third check, and Hard beat Easy in both seeded games, which stayed legal and plain JSON.
+  - The starter's perft, rules and bot suites still pass.
+- **Browser:** a headless Playwright run played 1.e4 f6 2.Qh5+ g6 3.Qxg6+ hxg6 4.Bc4 a6. The panel showed White 2/3 with two lit pips and a "2" badge on the black king. Then 5.Bf7+ gave "White wins! White gave the third check", with no console errors. AI_PLAYTEST_PLACEHOLDER
+- **Not tested:** real phones (emulated only), sound on real speakers, installing the app on iOS.
+
+## Known limitations
+
+- No online multiplayer, clocks or PGN export.
+- The bot is a compact JavaScript search: strong for casual play, nowhere near a dedicated engine.
+
+## Story
+
+Zach is building a family of chess variants for the Foundry Arcade, one repo per variant, each copied from a shared chess starter. Three-Check is one of the most played online variants and rewards sharp, attacking chess. Built in one session on 2026-12-03.
+
+## AI assistance and Zach's role
+
+Built by Claude (Anthropic) coding agents in Zach's Foundry workflow. Zach picked the variant list and set the requirements and publication standard. The agent wrote the variant, tests and docs, and an AI browser tester (Claude Haiku) played the live build.
+
+## Attribution
+
+- **Three-Check** is a traditional chess variant with no single credited inventor, popular on Lichess, chess.com and FICS. This app is an independent implementation of the common rules (insufficient material draws only with bare kings).
+
+- Piece, board and home-screen art are original renders from this repo's three.js studio (`art/`).
+- Fonts: Inter and Unbounded (SIL Open Font License), bundled via Fontsource.
+- Icons: Lucide (ISC License).
+- Bot evaluation tables: Tomasz Michniewski's "Simplified Evaluation Function" (Chess Programming Wiki).
+- Perft reference counts: Chess Programming Wiki, "Perft Results".
+
+## License
+
+None. All rights reserved; source is public to read.

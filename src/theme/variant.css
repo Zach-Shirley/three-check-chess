@@ -1,0 +1,80 @@
+/* Three-Check (classes from src/variant/ui.tsx). */
+.three-check-panel {
+  display: grid;
+  gap: 7px;
+  font-size: 0.84rem;
+}
+
+.three-check-panel p {
+  margin: 0;
+}
+
+.tc-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tc-row {
+  display: grid;
+  grid-template-columns: 4.2em 1fr auto;
+  gap: 10px;
+  align-items: center;
+  color: var(--text-soft);
+}
+
+.tc-name {
+  font-weight: 600;
+}
+
+.tc-pips {
+  display: inline-flex;
+  gap: 7px;
+}
+
+.tc-pip {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.tc-pip.on {
+  border-color: var(--accent-bright);
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.tc-pip.fresh {
+  animation: tc-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes tc-pop {
+  from {
+    transform: scale(0.2);
+  }
+  60% {
+    transform: scale(1.45);
+  }
+}
+
+.tc-count {
+  font: 700 0.8rem / 1 var(--font-display);
+  color: var(--text);
+}
+
+.check-badge {
+  color: #fff;
+  border-color: var(--accent-bright);
+  background: var(--accent-deep);
+}
+
+.check-badge.checks-2 {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-pip.fresh {
+    animation: none;
+  }
+}
