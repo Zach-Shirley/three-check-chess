@@ -4,6 +4,8 @@ Chess with a second way to win: put the enemy king in check three times. Checkma
 
 **Live:** https://three-check-chess.vercel.app
 
+**Mirror:** https://zach-shirley.github.io/three-check-chess/ (GitHub Pages, built by `.github/workflows/pages.yml` on every push to `main`)
+
 **Status:** Playable v1.0 (2026-12-03): full rules, a check counter, a bot at three strengths that hunts and avoids checks, pass-and-play and offline install.
 
 ![White has given two checks (2/3) and threatens the third with Bc4-f7+](docs/screenshots/two-checks.jpg)
@@ -65,6 +67,11 @@ Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-st
   - No console or network errors.
   - Its one note, the unlabeled material totals in the game-over dialog, comes from the starter's shared dialog.
 - **Not tested:** real phones (emulated only), sound on real speakers, installing the app on iOS.
+
+- **Polish pass (2026-12-04):**
+  - An AI play-tester (Claude Haiku) passed the rules, pips, badges and rules card on desktop and phone.
+  - Its one issue, unlabeled totals in the game-over dialog, is fixed: they now read "White material" and "Black material".
+  - Phone check (360x740 and 390x844): no horizontal overflow, and the board, pips and status fit on screen.
 
 ## Known limitations
 
