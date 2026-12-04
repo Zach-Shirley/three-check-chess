@@ -56,7 +56,14 @@ Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-st
     - **Draws:** bare kings draw. King and bishop against king plays on. Stalemate and the fifty-move rule are draws.
     - **Bot:** it gives the winning third check, stops a third check, and Hard beat Easy in both seeded games, which stayed legal and plain JSON.
   - The starter's perft, rules and bot suites still pass.
-- **Browser:** a headless Playwright run played 1.e4 f6 2.Qh5+ g6 3.Qxg6+ hxg6 4.Bc4 a6. The panel showed White 2/3 with two lit pips and a "2" badge on the black king. Then 5.Bf7+ gave "White wins! White gave the third check", with no console errors. AI_PLAYTEST_PLACEHOLDER
+- **Browser:** a headless Playwright run played 1.e4 f6 2.Qh5+ g6 3.Qxg6+ hxg6 4.Bc4 a6. The panel showed White 2/3 with two lit pips and a "2" badge on the black king. Then 5.Bf7+ gave "White wins! White gave the third check", with no console errors.
+- **AI browser tester (Claude Haiku), live site:**
+  - The rules card and credit are present.
+  - The 2/3 pips and the king badge were right, and 5.Bf7+ won by third check.
+  - 1.f3 e5 2.g4 Qh4# showed a Black win by checkmate with Black at 1/3.
+  - The Medium bot gave three checks and won within 12 moves against random play.
+  - No console or network errors.
+  - Its one note, the unlabeled material totals in the game-over dialog, comes from the starter's shared dialog.
 - **Not tested:** real phones (emulated only), sound on real speakers, installing the app on iOS.
 
 ## Known limitations
