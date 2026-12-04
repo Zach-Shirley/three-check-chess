@@ -92,20 +92,45 @@ function movePairs(moveLog: MoveLogEntry[]) {
   return pairs;
 }
 
-function MoveCell({ entries, side, latest }: { entries: MoveLogEntry[]; side: Player; latest: MoveLogEntry | undefined }) {
+type MoveCellProps = {
+  entries: MoveLogEntry[];
+  side: Player;
+  latest: MoveLogEntry | undefined;
+  indexOf: Map<MoveLogEntry, number>;
+  onPick?: (logIndex: number) => void;
+};
+
+function MoveCell({ entries, side, latest, indexOf, onPick }: MoveCellProps) {
   if (entries.length === 0) return side === "white" ? <span className="move-san white">...</span> : null;
   return (
     <span className={`move-san ${side} ${latest && entries.includes(latest) ? "latest" : ""}`}>
-      {entries.map((entry, index) => (
-        <span className="move-part" key={index} data-san={entry.notation}>
-          {entry.notation}
-        </span>
-      ))}
+      {entries.map((entry, index) => {
+        const logIndex = indexOf.get(entry) ?? -1;
+        // Every move but the latest can be clicked to go back to the position after it.
+        return onPick && entry !== latest ? (
+          <button
+            type="button"
+            className="move-part move-jump"
+            key={index}
+            data-san={entry.notation}
+            title="Go back to here (Redo returns)"
+            onClick={() => onPick(logIndex)}
+          >
+            {entry.notation}
+          </button>
+        ) : (
+          <span className="move-part" key={index} data-san={entry.notation}>
+            {entry.notation}
+          </span>
+        );
+      })}
     </span>
   );
 }
 
-export function MoveList({ moveLog }: { moveLog: MoveLogEntry[] }) {
+// The move log. With onPick, earlier moves are buttons that go back to the position after them.
+export function MoveList({ moveLog, onPick }: { moveLog: MoveLogEntry[]; onPick?: (logIndex: number) => void }) {
+  const indexOf = new Map(moveLog.map((entry, index) => [entry, index] as const));
   const listRef = useRef<HTMLOListElement | null>(null);
   const latest = moveLog[moveLog.length - 1];
 
@@ -130,8 +155,8 @@ export function MoveList({ moveLog }: { moveLog: MoveLogEntry[] }) {
           movePairs(moveLog).map((pair) => (
             <li key={pair.turn}>
               <span className="move-number">{pair.turn}.</span>
-              <MoveCell entries={pair.white} side="white" latest={latest} />
-              <MoveCell entries={pair.black} side="black" latest={latest} />
+              <MoveCell entries={pair.white} side="white" latest={latest} indexOf={indexOf} onPick={onPick} />
+              <MoveCell entries={pair.black} side="black" latest={latest} indexOf={indexOf} onPick={onPick} />
             </li>
           ))
         )}

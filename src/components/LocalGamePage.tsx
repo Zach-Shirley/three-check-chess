@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, EyeOff, Flag, Home, RotateCcw, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, EyeOff, Flag, Home, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { engine, opponentOf, playerName, getPieceAt, type GameState, type Move, type Player, type Square } from "../game";
 import { BOT_LEVELS, type BotLevel } from "../bot";
 import { requestBotMove } from "../botClient";
@@ -11,6 +11,7 @@ import { GameOverDialog } from "../ui/GameOverDialog";
 import { Modal } from "../ui/Modal";
 import type { PieceAnimation } from "../ui/PieceToken";
 import { PromotionPicker } from "../ui/PromotionPicker";
+import { redoCount, rewindTarget, undoTarget } from "../ui/timeline";
 import { VARIANT_UI } from "../variant/ui";
 
 type GameDialog = "new-game" | "rules" | "resign" | null;
@@ -30,18 +31,25 @@ type LocalGamePageProps = {
 
 const hidden = Boolean(engine.variant.hiddenInformation);
 
-// Index of the state that starts the turn containing `index` (multi-step turns keep the same player).
-function turnStart(history: GameState[], index: number) {
-  let start = index;
-  while (start > 0 && history[start - 1].currentPlayer === history[start].currentPlayer) start -= 1;
-  return start;
+// Shows the rules once per device, the first time a game starts.
+const RULES_SEEN_KEY = `${engine.variant.id}:rules-seen`;
+function firstVisit(): boolean {
+  try {
+    if (localStorage.getItem(RULES_SEEN_KEY)) return false;
+    localStorage.setItem(RULES_SEEN_KEY, "1");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   const [history, setHistory] = useState<GameState[]>(() => resume ?? [engine.createInitialState()]);
+  // States taken back by Undo or by clicking an earlier move, for Redo. Cleared by a new move.
+  const [future, setFuture] = useState<GameState[]>([]);
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
   const [pieceAnimation, setPieceAnimation] = useState<PieceAnimation | null>(null);
-  const [dialog, setDialog] = useState<GameDialog>(null);
+  const [dialog, setDialog] = useState<GameDialog>(() => (!resume && firstVisit() ? "rules" : null));
   // The promotion moves waiting for the player to pick a piece.
   const [promotion, setPromotion] = useState<Move[] | null>(null);
   // Pass-and-play with hidden information: the board stays covered until this player confirms.
@@ -117,6 +125,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
     }
     playSound(hidden ? "move" : soundForEntry(entry));
     setHistory((current) => [...current, next]);
+    setFuture([]);
     setSelectedPieceId(null);
     setPromotion(null);
     setRejected(null);
@@ -151,26 +160,46 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
     setSelectedPieceId(null);
   }
 
-  function undoMove() {
-    setHistory((current) => {
-      if (current.length <= 1) return current;
-      let target = turnStart(current, current.length - 2);
-      // Against a bot, step back to the start of the human's last turn.
-      if (humanPlayer) {
-        while (target > 0 && current[target].currentPlayer !== humanPlayer) target = turnStart(current, target - 1);
-      }
-      return current.slice(0, target + 1);
-    });
+  function clearTransient() {
     setSelectedPieceId(null);
     setPieceAnimation(null);
     setPromotion(null);
     setRejected(null);
   }
 
+  // Goes back to history[target]; the states after it wait in `future` for Redo.
+  function goBackTo(target: number | null) {
+    if (target === null || target >= history.length - 1) return;
+    setFuture([...history.slice(target + 1), ...future]);
+    setHistory(history.slice(0, target + 1));
+    clearTransient();
+    playSound("undo");
+  }
+
+  // Against a bot, Undo steps back to the start of the human's last turn.
+  function undoMove() {
+    goBackTo(undoTarget(history, humanPlayer));
+  }
+
+  function redoMove() {
+    const count = redoCount(state, future, humanPlayer);
+    if (count === 0) return;
+    setHistory([...history, ...future.slice(0, count)]);
+    setFuture(future.slice(count));
+    clearTransient();
+    playSound("move");
+  }
+
+  function rewindTo(logIndex: number) {
+    goBackTo(rewindTarget(history, logIndex, humanPlayer));
+  }
+
   function resetBoard() {
     clearSavedGame();
     const fresh = engine.createInitialState();
     setHistory([fresh]);
+    setFuture([]);
+    playSound("start");
     setSelectedPieceId(null);
     setPieceAnimation(null);
     setPromotion(null);
@@ -196,7 +225,40 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   const canUndo =
     !(hidden && !bot) &&
     (humanPlayer ? history.some((entry, index) => index < history.length - 1 && entry.currentPlayer === humanPlayer) : history.length > 1);
+  const canRedo = !(hidden && !bot) && !isBotTurn && future.length > 0;
+  const canRewind = !(hidden && !bot) && !isBotTurn && coverFor === null;
   const variantPanel = VARIANT_UI.panel?.(state, view, viewer);
+
+  // Keyboard: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, ? opens the rules.
+  const keys = useRef({ undo: undoMove, redo: redoMove, canUndo, canRedo, dialog, promotion });
+  keys.current = { undo: undoMove, redo: redoMove, canUndo, canRedo, dialog, promotion };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.closest("input, textarea, select") || target.isContentEditable)) return;
+      const k = keys.current;
+      if (k.dialog || k.promotion) return;
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (mod && key === "z" && !event.shiftKey) {
+        if (k.canUndo) k.undo();
+        event.preventDefault();
+      } else if (mod && (key === "y" || (key === "z" && event.shiftKey))) {
+        if (k.canRedo) k.redo();
+        event.preventDefault();
+      } else if (event.key === "?") {
+        setDialog("rules");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // A gentle chime when a fresh game starts.
+  useEffect(() => {
+    if (!resume) playSound("start");
+    // Once, on mount.
+  }, []);
 
   return (
     <main className="game-page">
@@ -286,12 +348,16 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
           {view.notice && coverFor === null ? <p className="view-notice">{view.notice}</p> : null}
           {variantPanel ? <div className="variant-panel">{variantPanel}</div> : null}
 
-          <MoveList moveLog={coverFor ? [] : view.moveLog} />
+          <MoveList moveLog={coverFor ? [] : view.moveLog} onPick={canRewind ? rewindTo : undefined} />
 
           <footer className="game-actions">
-            <button type="button" onClick={undoMove} disabled={!canUndo} title="Undo last move">
+            <button type="button" onClick={undoMove} disabled={!canUndo} title="Undo (Ctrl+Z)">
               <Undo2 aria-hidden="true" size={19} />
               <span>Undo</span>
+            </button>
+            <button type="button" onClick={redoMove} disabled={!canRedo} title="Redo (Ctrl+Y)">
+              <Redo2 aria-hidden="true" size={19} />
+              <span>Redo</span>
             </button>
             <button type="button" onClick={() => setDialog("resign")} disabled={!playing || isBotTurn} title="Resign this game">
               <Flag aria-hidden="true" size={19} />
@@ -305,7 +371,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
               <RotateCcw aria-hidden="true" size={19} />
               <span>New</span>
             </button>
-            <button type="button" onClick={() => setDialog("rules")} title="View rules">
+            <button type="button" onClick={() => setDialog("rules")} title="View rules (?)">
               <BookOpen aria-hidden="true" size={19} />
               <span>Rules</span>
             </button>

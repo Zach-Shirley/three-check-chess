@@ -57,6 +57,9 @@ export function Board({
   const rows = perspective === "black" ? [...indexes].reverse() : indexes;
   const cols = perspective === "black" ? [...indexes].reverse() : indexes;
   const { lastMove, checkSquare } = view;
+  // The square where the last capture landed gets a one-off burst (keyed so it replays per capture).
+  const lastBoardMove = [...view.moveLog].reverse().find((entry) => entry.from && entry.to);
+  const burst = !hidden && lastBoardMove && lastBoardMove.captured.length ? { at: lastBoardMove.to!, key: view.moveLog.lastIndexOf(lastBoardMove) } : null;
 
   const animationFor = (piece: Piece): PieceAnimation | null => {
     if (!animation) return null;
@@ -105,6 +108,7 @@ export function Board({
                 {visualCol === 0 ? <span className="rank-label" aria-hidden="true">{BOARD_SIZE - row}</span> : null}
                 {visualRow === BOARD_SIZE - 1 ? <span className="file-label" aria-hidden="true">{String.fromCharCode(97 + col)}</span> : null}
                 {target ? <span className="move-target" aria-hidden="true" /> : null}
+                {burst && burst.at.row === row && burst.at.col === col ? <span className="capture-burst" key={`burst-${burst.key}`} aria-hidden="true" /> : null}
                 {piece ? (
                   <PieceToken piece={piece} animation={animationFor(piece)} onAnimationEnd={onAnimationEnd} badge={pieceBadge?.(piece, square)} />
                 ) : null}

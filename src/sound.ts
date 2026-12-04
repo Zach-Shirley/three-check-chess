@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { engine } from "./game";
 
-export type SoundName = "move" | "capture" | "check" | "promote" | "win" | "lose" | "draw";
+export type SoundName = "move" | "capture" | "check" | "promote" | "win" | "lose" | "draw" | "start" | "undo";
 
 const STORAGE_KEY = `${engine.variant.id}:muted`;
 let muted = readMuted();
@@ -112,6 +112,12 @@ export function playSound(name: SoundName) {
   if (name === "promote") [523, 784].forEach((f, i) => note(ctx, now + i * 0.09, f, 0.35, 0.07));
   if (name === "draw") [440, 440].forEach((f, i) => note(ctx, now + i * 0.2, f, 0.45, 0.06));
   if (name === "win") [392, 523, 659, 784].forEach((f, i) => note(ctx, now + i * 0.11, f, 0.5, 0.08));
+  if (name === "start") [392, 523, 784].forEach((f, i) => note(ctx, now + i * 0.07, f, 0.4, 0.045));
+  if (name === "undo") {
+    // A soft backwards "tock-tock": the move being lifted off the board.
+    tock(ctx, now, 230, 0.14);
+    tock(ctx, now + 0.07, 160, 0.12);
+  }
   if (name === "lose") [392, 330, 262].forEach((f, i) => note(ctx, now + i * 0.16, f, 0.55, 0.07));
 }
 

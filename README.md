@@ -51,7 +51,7 @@ Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-st
 
 ## Verification
 
-- **Automated (`npm test`, 119 tests):**
+- **Automated (`npm test`, 125 tests):**
   - Three-Check (`tests/three-check.test.ts`, 15 tests):
     - **Counting:** the score starts at zero, only checking moves count (`Bxf7+`), a discovered check scores, a double check counts once, and the score is part of the repetition key.
     - **Wins:** the third check wins for either colour even when it could be escaped, two checks don't win, and checkmate still wins.
@@ -72,6 +72,14 @@ Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-st
   - An AI play-tester (Claude Haiku) passed the rules, pips, badges and rules card on desktop and phone.
   - Its one issue, unlabeled totals in the game-over dialog, is fixed: they now read "White material" and "Black material".
   - Phone check (360x740 and 390x844): no horizontal overflow, and the board, pips and status fit on screen.
+
+- **Polish pass 2 (2026-12-04): move list, undo, rules, sound and animation.**
+  - Earlier moves in the move list are buttons that go back to that position (against a bot, to the start of your turn).
+  - Undo and going back now feed a **Redo** button. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, and `?` opens the rules.
+  - The rules open automatically the first time a device starts a game.
+  - New sounds for a game starting and for undo. A ring bursts from the square of a capture, the newest move pops into the list, and moves within one turn are spaced apart.
+  - `src/ui/timeline.ts` holds the undo/redo/go-back logic as pure functions, with 6 tests in `tests/timeline.test.ts`.
+  - A headless browser check of the built app passed with no console errors. It covered the first-game rules overlay (shown once only), Ctrl+Z, Ctrl+Y, the Redo button, clicking an earlier move, `?`, and Undo/Redo against the bot.
 
 ## Known limitations
 
