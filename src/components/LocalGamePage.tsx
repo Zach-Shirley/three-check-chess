@@ -234,8 +234,8 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   keys.current = { undo: undoMove, redo: redoMove, canUndo, canRedo, dialog, promotion };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.closest("input, textarea, select") || target.isContentEditable)) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.closest("input, textarea, select") || target.isContentEditable)) return;
       const k = keys.current;
       if (k.dialog || k.promotion) return;
       const mod = event.ctrlKey || event.metaKey;
@@ -246,7 +246,7 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
       } else if (mod && (key === "y" || (key === "z" && event.shiftKey))) {
         if (k.canRedo) k.redo();
         event.preventDefault();
-      } else if (event.key === "?") {
+      } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
         setDialog("rules");
       }
     };

@@ -80,6 +80,17 @@ Copied from the [Foundry chess starter](https://github.com/Zach-Shirley/chess-st
   - New sounds for a game starting and for undo. A ring bursts from the square of a capture, the newest move pops into the list, and moves within one turn are spaced apart.
   - `src/ui/timeline.ts` holds the undo/redo/go-back logic as pure functions, with 6 tests in `tests/timeline.test.ts`.
   - A headless browser check of the built app passed with no console errors. It covered the first-game rules overlay (shown once only), Ctrl+Z, Ctrl+Y, the Redo button, clicking an earlier move, `?`, and Undo/Redo against the bot.
+  - AI play-testers (Claude Haiku, one per game, on local builds of this code) passed every game, with no functional bugs:
+    - the rules overlay shows once only;
+    - clicking a move jumps back, and Redo returns;
+    - Ctrl+Z, Ctrl+Y and the buttons work, and a new move clears Redo;
+    - Undo against the Medium bot returns to your turn;
+    - all five footer buttons fit on a phone;
+    - the capture burst was confirmed only through the page's code: screenshots came too late to see it.
+  - Fixes from that run:
+    - each move button now has its own label for screen readers ("Go back to after e4");
+    - the key handler ignores key events that don't come from an element;
+    - Shift+/ also opens the rules.
 
 ## Known limitations
 

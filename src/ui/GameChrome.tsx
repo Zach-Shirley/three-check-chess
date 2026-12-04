@@ -114,6 +114,7 @@ function MoveCell({ entries, side, latest, indexOf, onPick }: MoveCellProps) {
             key={index}
             data-san={entry.notation}
             title="Go back to here (Redo returns)"
+            aria-label={`Go back to after ${entry.notation}`}
             onClick={() => onPick(logIndex)}
           >
             {entry.notation}
