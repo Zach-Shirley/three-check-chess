@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, EyeOff, Flag, Home, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import { BookOpen, ClipboardCopy, Lightbulb, EyeOff, Flag, Home, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { engine, opponentOf, playerName, getPieceAt, type GameState, type Move, type Player, type Square } from "../game";
 import { BOT_LEVELS, type BotLevel } from "../bot";
 import { requestBotMove } from "../botClient";
@@ -13,6 +13,7 @@ import type { PieceAnimation } from "../ui/PieceToken";
 import { PromotionPicker } from "../ui/PromotionPicker";
 import { redoCount, rewindTarget, undoTarget } from "../ui/timeline";
 import { ClockFace, freshClock, preferredTimeControl, timeControl, useChessClock } from "../ui/clock";
+import { copyText, gameRecordText, loadRecord, recordResult, tallyText } from "../ui/extras";
 import { VARIANT_UI } from "../variant/ui";
 
 type GameDialog = "new-game" | "rules" | "resign" | null;
@@ -56,6 +57,16 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   // Pass-and-play with hidden information: the board stays covered until this player confirms.
   const [coverFor, setCoverFor] = useState<Player | null>(() => (hidden && !bot ? (resume?.at(-1) ?? null)?.currentPlayer ?? "white" : null));
   const [rejected, setRejected] = useState<string | null>(null);
+  // Hint: the hard bot's pick for this exact position (dropped as soon as the position changes).
+  const [hint, setHint] = useState<{ for: GameState; from?: Square; to?: Square; text: string } | null>(null);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [hintsUsed, setHintsUsed] = useState(0);
+  // A short message in the status box ("Moves copied").
+  const [flash, setFlash] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  // The result line under a finished bot game: the updated record.
+  const [recordNote, setRecordNote] = useState<string | null>(null);
+  const recorded = useRef(false);
 
   const state = history[history.length - 1];
   const historyRef = useRef(history);
@@ -106,6 +117,67 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   useEffect(() => {
     if (selectedPieceId && !movesByPiece.has(selectedPieceId)) setSelectedPieceId(null);
   }, [movesByPiece, selectedPieceId]);
+
+  const activeHint = hint && hint.for === state && humanTurn ? hint : null;
+  const sameSquare = (a: Square | undefined, b: Square) => Boolean(a && a.row === b.row && a.col === b.col);
+  const hintClass = (square: Square) =>
+    activeHint ? `${sameSquare(activeHint.from, square) ? "hint-from" : ""} ${sameSquare(activeHint.to, square) ? "hint-to" : ""}`.trim() : "";
+
+  // Asks the hard bot what it would play here, then points at it.
+  function showHint() {
+    // One hint per position: asking again for the same position changes nothing.
+    if (!humanTurn || hintBusy || hidden || dialog !== null || activeHint) return;
+    const asked = state;
+    setHintBusy(true);
+    requestBotMove(asked, "hard").then((id) => {
+      setHintBusy(false);
+      if (!id || historyRef.current[historyRef.current.length - 1] !== asked) return;
+      let text: string;
+      try {
+        const after = engine.apply(asked, id);
+        // An action (roll, skip...) reads better by its button label than by its log entry.
+        const action = engine.actions(asked).find((candidate) => candidate.id === id);
+        text = action ? `press "${action.label}"` : after.moveLog[after.moveLog.length - 1]?.notation ?? id;
+      } catch {
+        return;
+      }
+      const move = engine.legalMoves(asked).find((candidate) => candidate.id === id);
+      setHint({ for: asked, from: move?.from, to: move?.to, text });
+      setHintsUsed((count) => count + 1);
+      if (move) setSelectedPieceId(move.pieceId);
+    });
+  }
+
+  function flashMessage(text: string) {
+    setFlash(text);
+    window.setTimeout(() => setFlash((current) => (current === text ? null : current)), 2200);
+  }
+
+  function copyMoves() {
+    const start = (history[0].extra as { position?: unknown } | null)?.position;
+    const names = bot
+      ? { White: bot.player === "white" ? `${BOT_LEVELS[bot.level].label} bot` : "You", Black: bot.player === "black" ? `${BOT_LEVELS[bot.level].label} bot` : "You" }
+      : { White: "White", Black: "Black" };
+    const tags: Record<string, string> = typeof start === "number" ? { ...names, StartPosition: String(start) } : names;
+    const clockTag: Record<string, string> = clock ? { TimeControl: timeControl(clock.control).label } : {};
+    void copyText(gameRecordText(state, { ...tags, ...clockTag })).then((ok) => {
+      flashMessage(ok ? "Moves copied (PGN text)" : "Could not copy the moves");
+      if (ok) {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      }
+    });
+  }
+
+  // A finished bot game counts once toward the record against that level.
+  useEffect(() => {
+    if (!bot || playing || recorded.current) return;
+    recorded.current = true;
+    const result = phase === "draw" ? "draw" : winner === humanPlayer ? "win" : "loss";
+    recordResult(bot.level, result);
+    const hints = hintsUsed ? ` You used ${hintsUsed} hint${hintsUsed === 1 ? "" : "s"}.` : "";
+    setRecordNote(`Your record vs ${BOT_LEVELS[bot.level].label}: ${tallyText(loadRecord()[bot.level])}.${hints}`);
+  }, [bot, playing, phase, winner, humanPlayer, hintsUsed]);
 
   // Keep the game across reloads (and offline app restarts).
   useEffect(() => {
@@ -236,6 +308,10 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
     const fresh = engine.createInitialState();
     setHistory([fresh]);
     setFuture([]);
+    setHint(null);
+    setHintsUsed(0);
+    setRecordNote(null);
+    recorded.current = false;
     setClock(freshClock(timeControl(clock?.control)));
     playSound("start");
     setSelectedPieceId(null);
@@ -269,8 +345,8 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   const variantPanel = VARIANT_UI.panel?.(state, view, viewer);
 
   // Keyboard: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, ? opens the rules.
-  const keys = useRef({ undo: undoMove, redo: redoMove, canUndo, canRedo, dialog, promotion });
-  keys.current = { undo: undoMove, redo: redoMove, canUndo, canRedo, dialog, promotion };
+  const keys = useRef({ undo: undoMove, redo: redoMove, hint: showHint, canUndo, canRedo, dialog, promotion });
+  keys.current = { undo: undoMove, redo: redoMove, hint: showHint, canUndo, canRedo, dialog, promotion };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
@@ -285,6 +361,8 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
       } else if (mod && (key === "y" || (key === "z" && event.shiftKey))) {
         if (k.canRedo) k.redo();
         event.preventDefault();
+      } else if (key === "h" && !mod && !event.altKey) {
+        k.hint();
       } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
         setDialog("rules");
       }
@@ -325,7 +403,9 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
               onAnimationEnd={(animationId) => setPieceAnimation((current) => (current?.id === animationId ? null : current))}
               onSquareClick={handleSquareClick}
               pieceBadge={VARIANT_UI.pieceBadge ? (piece, square) => VARIANT_UI.pieceBadge!(view, piece, square) : undefined}
-              squareClassName={VARIANT_UI.squareClassName ? (square, piece) => VARIANT_UI.squareClassName!(view, square, piece) : undefined}
+              squareClassName={(square, piece) =>
+                [VARIANT_UI.squareClassName?.(view, square, piece) ?? "", hintClass(square)].join(" ").trim()
+              }
               hidden={coverFor !== null}
             />
             {coverFor ? (
@@ -362,13 +442,19 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
               </p>
               <strong>{botName ?? engine.variant.name}</strong>
             </div>
+            <button className="icon-button" type="button" onClick={showHint} disabled={!humanTurn || hintBusy || hidden} aria-label="Hint" title="Hint: show a good move (H)" data-testid="hint">
+              <Lightbulb aria-hidden="true" size={19} />
+            </button>
+            <button className="icon-button" type="button" onClick={copyMoves} disabled={state.moveLog.length === 0} aria-label="Copy moves" title="Copy the moves as PGN text">
+              <ClipboardCopy aria-hidden="true" size={19} />
+            </button>
             <SoundToggle />
           </header>
 
           <TurnStatus
             state={state}
             title={turnTitle}
-            message={turnMessage}
+            message={hintBusy ? "Looking for a good move..." : flash ?? (activeHint ? `Hint: ${activeHint.text}` : turnMessage)}
             action={
               actions.length ? (
                 <div className="turn-actions">
@@ -461,8 +547,10 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
         <GameOverDialog
           state={state}
           you={humanPlayer}
+          note={recordNote ?? undefined}
           actions={[
             { label: "Play again", onClick: resetBoard },
+            { label: copied ? "Copied!" : "Copy moves", onClick: copyMoves },
             { label: "Main menu", onClick: onExit }
           ]}
         />

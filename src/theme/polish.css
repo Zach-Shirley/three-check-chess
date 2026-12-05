@@ -162,3 +162,66 @@
     animation: none;
   }
 }
+
+/* Hint: the suggested piece and its destination pulse. */
+.hint-from {
+  box-shadow: inset 0 0 0 3px rgba(120, 220, 255, 0.75);
+}
+
+.hint-to {
+  box-shadow: inset 0 0 0 4px rgba(120, 220, 255, 0.95), inset 0 0 22px rgba(120, 220, 255, 0.45);
+  animation: hint-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes hint-pulse {
+  50% {
+    box-shadow: inset 0 0 0 4px rgba(120, 220, 255, 0.55), inset 0 0 8px rgba(120, 220, 255, 0.15);
+  }
+}
+
+.game-panel-header .icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Bot setup: the record against the chosen level. */
+.bot-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text-mute);
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 0.86rem;
+}
+
+.bot-record strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.bot-record-reset {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-mute);
+  background: none;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.game-over-actions {
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint-to {
+    animation: none;
+  }
+}
