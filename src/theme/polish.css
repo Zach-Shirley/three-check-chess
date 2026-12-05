@@ -225,3 +225,27 @@
     animation: none;
   }
 }
+
+/* Dialogs never run off the screen: long ones scroll inside. */
+.modal-dialog {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 720px) {
+  /* Game over: Play again full width, the rest in two columns, so all fit on a phone. */
+  .game-over-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .game-over-actions .button.primary {
+    grid-column: 1 / -1;
+  }
+
+  /* Bigger tap targets for earlier moves in the move list. */
+  .move-jump {
+    margin: -6px -3px;
+    padding: 6px 3px;
+  }
+}
