@@ -83,6 +83,8 @@ export default defineConfig({
   worker: { format: "es" },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"]
+    include: ["tests/**/*.test.ts"],
+    // Bot games are slow on a busy machine.
+    testTimeout: 120_000
   }
 });

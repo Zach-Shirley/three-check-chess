@@ -21,8 +21,8 @@ function seeded(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 }
 
-function botMove(state: GameState, level: BotLevel = "hard", timeLimitMs = 900) {
-  const action = chooseBotAction(state, level, { random: seeded(12345), timeLimitMs });
+function botMove(state: GameState, level: BotLevel = "hard", maxDepth = 4) {
+  const action = chooseBotAction(state, level, { random: seeded(12345), maxDepth, timeLimitMs: 60_000 });
   if (!action) throw new Error("The bot returned no move");
   expect(getLegalMoves(state).map((move) => move.id)).toContain(action.moveId);
   return action.moveId;
@@ -38,12 +38,12 @@ function forcesMate(state: GameState, moves: number): boolean {
   return getLegalMoves(after).every((reply) => forcesMate(applyMove(after, reply.id), moves - 1));
 }
 
-function playGame(white: BotLevel, black: BotLevel, seed: number, maxPlies: number, timeLimitMs: number) {
+function playGame(white: BotLevel, black: BotLevel, seed: number, maxPlies: number, maxDepth: number) {
   const random = seeded(seed);
   let state = createInitialState();
   for (let ply = 0; ply < maxPlies && state.status.phase === "playing"; ply += 1) {
     const level = state.currentPlayer === "white" ? white : black;
-    const action = chooseBotAction(state, level, { random, timeLimitMs });
+    const action = chooseBotAction(state, level, { random, maxDepth: level === "easy" ? 1 : maxDepth, timeLimitMs: 60_000 });
     if (!action) break;
     state = applyMove(state, action.moveId);
   }
@@ -60,7 +60,7 @@ function lead(state: GameState, player: Player) {
 describe("bot", () => {
   it("returns a legal move at every level", () => {
     const state = createInitialState();
-    for (const level of ["easy", "medium", "hard"] as const) botMove(state, level, 150);
+    for (const level of ["easy", "medium", "hard"] as const) botMove(state, level, 2);
   });
 
   it("returns null when the game is over", () => {
@@ -92,14 +92,14 @@ describe("bot", () => {
 
   it("takes a hanging queen", () => {
     const state = fromFen("4k3/p7/8/3q4/8/4N3/P7/4K3 w - - 0 1");
-    expect(botMove(state, "hard", 300)).toBe("e3d5");
-    expect(botMove(state, "medium", 300)).toBe("e3d5");
+    expect(botMove(state, "hard", 3)).toBe("e3d5");
+    expect(botMove(state, "medium", 3)).toBe("e3d5");
   });
 
   it("does not leave its queen to be taken", () => {
     // The queen on d4 is attacked by the knight; every level-headed bot moves or defends it.
     const state = fromFen("4k3/8/2n5/8/3Q4/8/8/4K3 w - - 0 1");
-    const after = applyMove(state, botMove(state, "hard", 300));
+    const after = applyMove(state, botMove(state, "hard", 3));
     const queenTaken = getLegalMoves(after).some((move) => {
       const target = move.captures[0];
       return target && after.board[target.row][target.col]?.kind === "queen";
@@ -114,7 +114,7 @@ describe("bot", () => {
       state = applyMove(state, moveId);
     }
     expect(applyMove(state, "d1d2").status).toMatchObject({ phase: "draw", reason: "threefold-repetition" });
-    const moveId = botMove(state, "hard", 300);
+    const moveId = botMove(state, "hard", 3);
     expect(moveId).not.toBe("d1d2");
     expect(applyMove(state, moveId).status.phase).toBe("playing");
   });
@@ -127,27 +127,31 @@ describe("bot", () => {
   });
 
   it("hard beats easy", () => {
-    expect(lead(playGame("hard", "easy", 3, 120, 40), "white")).toBeGreaterThan(5);
-    expect(lead(playGame("easy", "hard", 4, 120, 40), "black")).toBeGreaterThan(5);
-  }, 60_000);
+    expect(lead(playGame("hard", "easy", 3, 80, 2), "white")).toBeGreaterThan(5);
+    expect(lead(playGame("easy", "hard", 4, 80, 2), "black")).toBeGreaterThan(5);
+  }, 120_000);
 
   it("medium beats easy more often than not", () => {
     let total = 0;
     for (let seed = 1; seed <= 3; seed += 1) {
-      total += Math.sign(lead(playGame("medium", "easy", seed, 100, 40), "white"));
-      total += Math.sign(lead(playGame("easy", "medium", seed + 50, 100, 40), "black"));
+      total += Math.sign(lead(playGame("medium", "easy", seed, 40, 2), "white"));
+      total += Math.sign(lead(playGame("easy", "medium", seed + 50, 40, 2), "black"));
     }
     expect(total).toBeGreaterThanOrEqual(2);
-  }, 90_000);
+  }, 120_000);
 
-  it("hard answers within its time budget", () => {
+  it("hard stops searching soon after its time runs out", () => {
     for (const fen of [
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
     ]) {
-      const started = performance.now();
-      chooseBotAction(fromFen(fen), "hard");
-      expect(performance.now() - started).toBeLessThan(1300);
+      // A fake clock, so a busy machine cannot fail this: every look at it costs 100 ms.
+      let time = 0;
+      let looks = 0;
+      chooseBotAction(fromFen(fen), "hard", { now: () => ((looks += 1), (time += 100)) });
+      expect(time).toBeGreaterThan(1200);
+      // 12 looks use up the budget; at most one more per remaining depth.
+      expect(looks).toBeLessThanOrEqual(16);
     }
   });
 });

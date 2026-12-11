@@ -32,6 +32,8 @@ const WIN_SCORE = 100_000;
 const MAX_QUIESCENCE_PLIES = 6;
 // Check extensions stop this many plies past the nominal depth, so perpetual checks end.
 const MAX_EXTENSION_PLIES = 6;
+// Stands for "there are moves" at a search leaf, where they are not generated.
+const LEAF_MOVES = [{}] as Move[];
 
 export type BotOptions = {
   random?: () => number;
@@ -96,8 +98,9 @@ export function chooseBotMove(engine: Engine, realState: GameState, level: BotLe
     return { option, next, fixed, score: 0 };
   });
 
+  const history = new Map<string, number>();
   for (let depth = 1; depth <= maxDepth; depth += 1) {
-    const search = new Search(engine, deadline, now, depth + MAX_EXTENSION_PLIES);
+    const search = new Search(engine, deadline, now, depth + MAX_EXTENSION_PLIES, history);
     const scored: Root[] = [];
     let alpha = -Infinity;
     for (const entry of root) {
@@ -113,8 +116,16 @@ export function chooseBotMove(engine: Engine, realState: GameState, level: BotLe
       scored.push({ ...entry, score });
       alpha = Math.max(alpha, score);
     }
-    // A pass cut off by the clock has unreliable scores; keep the previous depth.
-    if (search.timedOut) break;
+    if (search.timedOut) {
+      // Cut off by the clock. The previous pass's best move was searched first, so the moves that
+      // did finish are a deeper look: use them, then the rest in their old order. With noise every
+      // score counts, so a half-finished pass is dropped.
+      if (scored.length > 0 && settings.noise === 0) {
+        const done = new Set(scored.map((entry) => entry.option.id));
+        root = [...scored.sort((a, b) => b.score - a.score), ...root.filter((entry) => !done.has(entry.option.id))];
+      }
+      break;
+    }
     // Best first, so the next iteration searches the strongest line first (better pruning).
     root = scored.sort((a, b) => b.score - a.score);
     if (Math.abs(root[0].score) >= WIN_SCORE - 100) break;
@@ -142,7 +153,9 @@ class Search {
     private readonly engine: Engine,
     private readonly deadline: number,
     private readonly now: () => number,
-    private readonly maxPly: number
+    private readonly maxPly: number,
+    // Quiet moves (by id) that refuted a line earlier in this think: tried sooner elsewhere.
+    private readonly history: Map<string, number>
   ) {}
 
   private tick() {
@@ -156,17 +169,19 @@ class Search {
     const engine = this.engine;
     const player = state.currentPlayer;
 
-    const moves = engine.generateMoves(state);
-    const actions = engine.generateActions(state);
-    const result = engine.outcome(state, { moves, actions });
-    if (result) return result.winner === null ? 0 : result.winner === player ? WIN_SCORE - ply : -WIN_SCORE + ply;
-
     const inCheck = engine.isInCheck(state, player);
     // Never stop searching while in check: the position is not quiet and may be mate.
     if (inCheck && depth <= 0 && ply < this.maxPly) depth = 1;
+    // A quiet leaf: generating every legal move just to rule out stalemate is most of the work, so
+    // only the endings that show on the board are checked there.
+    const leaf = depth <= 0 && !inCheck;
+    const moves = leaf ? LEAF_MOVES : engine.generateMoves(state);
+    const actions = leaf ? [] : engine.generateActions(state);
+    const result = engine.outcome(state, { moves, actions });
+    if (result) return result.winner === null ? 0 : result.winner === player ? WIN_SCORE - ply : -WIN_SCORE + ply;
     if (depth <= 0) return this.quiesce(state, alpha, beta, 0);
 
-    const children = orderChildren(engine, state, optionsOf(engine, state, moves, actions), depth >= 2);
+    const children = orderChildren(engine, state, optionsOf(engine, state, moves, actions), depth >= 2, this.history);
     let best = -Infinity;
     for (const child of children) {
       const next = child.next ?? play(engine, state, child.option);
@@ -177,7 +192,11 @@ class Search {
       if (this.timedOut) return 0;
       if (score > best) best = score;
       if (score > alpha) alpha = score;
-      if (alpha >= beta) break;
+      if (alpha >= beta) {
+        const { move, id } = child.option;
+        if (move && !move.captures.length) this.history.set(id, (this.history.get(id) ?? 0) + depth * depth);
+        break;
+      }
     }
     return best;
   }
@@ -239,11 +258,11 @@ function orderMoves(engine: Engine, state: GameState, moves: Move[]): Move[] {
 // Like orderMoves, and with `withChecks` it also plays each move to rank checking moves early.
 // The played states are returned so the search does not make them twice.
 type Child = { option: Option; next: GameState | null; score: number };
-function orderChildren(engine: Engine, state: GameState, options: Option[], withChecks: boolean): Child[] {
+function orderChildren(engine: Engine, state: GameState, options: Option[], withChecks: boolean, history: Map<string, number>): Child[] {
   return options
     .map((option, index): Child => {
       // optionsOf already ordered moves; keep that order as the base score.
-      let score = -index;
+      let score = -index + Math.min(history.get(option.id) ?? 0, 4_000);
       let next: GameState | null = null;
       if (withChecks && option.move) {
         next = play(engine, state, option);

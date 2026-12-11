@@ -180,9 +180,13 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
   }, [bot, playing, phase, winner, humanPlayer, hintsUsed]);
 
   // Keep the game across reloads (and offline app restarts).
+  // A page that has not changed anything yet leaves an older saved game alone.
+  const savedOnce = useRef(false);
   useEffect(() => {
-    if (playing && history.length > 1) saveGame({ history, bot: bot ?? null, clock: clockRef.current });
-    else clearSavedGame();
+    if (playing && history.length > 1) {
+      saveGame({ history, bot: bot ?? null, clock: clockRef.current });
+      savedOnce.current = true;
+    } else if (!playing || savedOnce.current) clearSavedGame();
   }, [history, playing, bot]);
 
   // A timed game keeps its clocks when the page is closed between moves.
@@ -194,7 +198,10 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
       }
     };
     window.addEventListener("pagehide", keep);
-    return () => window.removeEventListener("pagehide", keep);
+    return () => {
+      window.removeEventListener("pagehide", keep);
+      keep(); // leaving for the home screen keeps the clocks too
+    };
   }, [bot]);
 
   useEffect(() => {
@@ -543,8 +550,8 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
         </Modal>
       ) : null}
 
-      {dialog === null && !promotion ? (
-        <GameOverDialog
+      <GameOverDialog
+          suppressed={dialog !== null || promotion !== null}
           state={state}
           you={humanPlayer}
           note={recordNote ?? undefined}
@@ -554,7 +561,6 @@ export function LocalGamePage({ onExit, bot, resume }: LocalGamePageProps) {
             { label: "Main menu", onClick: onExit }
           ]}
         />
-      ) : null}
 
       {dialog === "rules" ? <RulesDialog onClose={() => setDialog(null)} /> : null}
     </main>

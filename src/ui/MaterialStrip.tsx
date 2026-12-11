@@ -28,6 +28,7 @@ export function MaterialStrip({ view, player }: { view: PlayerView; player: Play
             {group.map((_, index) => (
               <img key={index} src={pieceSprite(enemy, kind)} alt="" draggable="false" />
             ))}
+            {group.length > 1 ? <b className="material-count">{group.length}</b> : null}
           </span>
         );
       })}

@@ -255,12 +255,12 @@
 
 .light-square .rank-label,
 .light-square .file-label {
-  color: rgba(55, 76, 96, 0.9);
+  color: rgba(40, 58, 76, 1);
 }
 
 .dark-square .rank-label,
 .dark-square .file-label {
-  color: rgba(226, 214, 190, 0.8);
+  color: rgba(240, 230, 210, 0.95);
 }
 
 .rank-label {

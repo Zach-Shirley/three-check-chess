@@ -163,3 +163,55 @@ html {
     animation: none;
   }
 }
+
+/* Tall dialogs (rules, game over) scroll inside themselves instead of running off short screens. */
+.modal-dialog {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 720px) {
+  .modal-dialog {
+    max-height: calc(100dvh - 12px - var(--safe-top));
+  }
+}
+
+/* Phones in landscape: board sized by the screen height, panel beside it. */
+@media (max-width: 980px) and (orientation: landscape) and (max-height: 560px) {
+  .game-page {
+    place-items: start center;
+  }
+
+  .game-workspace {
+    --board-size: calc(100svh - 118px - var(--safe-top) - var(--safe-bottom));
+    width: 100%;
+    max-width: 100%;
+    gap: 12px;
+    grid-template-columns: var(--board-size) minmax(0, 1fr);
+  }
+
+  .player-bar {
+    min-height: 0;
+    padding-block: 2px;
+  }
+
+  .player-bar .player-avatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .player-bar .player-avatar img {
+    width: 34px;
+    height: 34px;
+  }
+
+  .player-identity > span {
+    display: none;
+  }
+
+  .game-panel {
+    max-height: calc(100svh - 24px - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+  }
+}

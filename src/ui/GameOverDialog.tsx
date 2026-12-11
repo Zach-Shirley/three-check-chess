@@ -31,7 +31,8 @@ export function GameOverDialog({
   state,
   you,
   actions,
-  note
+  note,
+  suppressed = false
 }: {
   state: GameState;
   // The local player's side, or null in pass-and-play where both sides share the screen.
@@ -39,16 +40,26 @@ export function GameOverDialog({
   // The first action is the primary button.
   actions: GameOverAction[];
   note?: ReactNode;
+  // Another dialog is open: hide without forgetting that the player already closed this one.
+  suppressed?: boolean;
 }) {
   const [dismissed, setDismissed] = useState(false);
   const isOver = state.status.phase !== "playing";
+
+  // Let the last move land on the board before the result covers it.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!isOver) return setSettled(false);
+    const timer = window.setTimeout(() => setSettled(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [isOver]);
 
   // A new game (rematch, play again) re-arms the dialog.
   useEffect(() => {
     if (!isOver) setDismissed(false);
   }, [isOver]);
 
-  if (state.status.phase === "playing" || dismissed) return null;
+  if (state.status.phase === "playing" || dismissed || suppressed || !settled) return null;
 
   const winner = state.status.phase === "won" ? state.status.winner : null;
   const lost = you !== null && winner !== null && winner !== you;
@@ -64,7 +75,7 @@ export function GameOverDialog({
           <div className={`result-side ${side} ${winner === side ? "winner" : ""} ${winner === null ? "drawn" : ""}`} key={side}>
             <img src={pieceSprite(side, engine.royal ?? "king")} alt="" draggable="false" />
             <strong>{score[side]}</strong>
-            <span>{playerName(side)} material</span>
+            <span>{playerName(side)} · material</span>
           </div>
         ))}
       </div>
